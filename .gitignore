@@ -1,0 +1,47 @@
+
+# ==============================
+# Environment variables / Secrets
+# ==============================
+.env
+.env.*
+!.env.example
+
+# ==============================
+# React / Vite frontend
+# ==============================
+frontend/node_modules/
+frontend/dist/
+frontend/.vite/
+
+# ==============================
+# Spring Boot / Maven backend
+# ==============================
+Backend/target/
+Backend/build/
+
+# ==============================
+# IDE / Editor files
+# ==============================
+.metadata/
+.settings/
+.classpath
+.factorypath
+.project
+.springBeans
+.sts4-cache
+.idea/
+.vscode/
+*.iml
+*.iws
+*.ipr
+
+# ==============================
+# OS files
+# ==============================
+.DS_Store
+Thumbs.db
+
+# ==============================
+# Logs
+# ==============================
+*.log
