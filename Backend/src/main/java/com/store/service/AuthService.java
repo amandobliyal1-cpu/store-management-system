@@ -32,6 +32,8 @@ public class AuthService {
 
     public AuthResponseDTO login(LoginRequestDTO request) {
 
+        System.out.println("LOGIN STEP 1: Starting authentication");
+
         authenticationManager.authenticate(
                 new UsernamePasswordAuthenticationToken(
                         request.getUsername(),
@@ -39,14 +41,19 @@ public class AuthService {
                 )
         );
 
+        System.out.println("LOGIN STEP 2: Authentication successful");
+
         User user = userRepository.findByUsername(request.getUsername())
-                .orElseThrow(() ->
-                        new RuntimeException("User not found"));
+                .orElseThrow(() -> new RuntimeException("User not found"));
 
         UserDetails userDetails =
                 userDetailsService.loadUserByUsername(user.getUsername());
 
+        System.out.println("LOGIN STEP 3: User loaded");
+
         String token = jwtService.generateToken(userDetails);
+
+        System.out.println("LOGIN STEP 4: JWT generated");
 
         return new AuthResponseDTO(
                 token,
