@@ -57,9 +57,13 @@ api.interceptors.response.use(
             }
         }
 
-        if (status === 401 && onUnauthorized) {
-            onUnauthorized();
-        }
+            if (
+                status === 401 &&
+                onUnauthorized &&
+                !err.config?.url?.includes("/api/auth/login")
+            ) {
+                onUnauthorized();
+            }
 
         const error = new Error(message);
         error.status = status;
