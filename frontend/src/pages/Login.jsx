@@ -27,8 +27,12 @@ function Login() {
             await login(username.trim(), password);
             navigate(location.state?.from || "/", { replace: true });
         } catch (err) {
-            setError(err.message);
-        } finally {
+    if (err.status === 401 || err.status === 403) {
+        setError("Invalid username or password. Please try again.");
+    } else {
+        setError(err.message || "Something went wrong. Please try again later.");
+    }
+}finally {
             setLoading(false);
         }
     };
