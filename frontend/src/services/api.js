@@ -68,8 +68,22 @@ api.interceptors.response.use(
 );
 
 // ---------- Auth ----------
-export const login = (username, password) =>
-    api.post("/api/auth/login", { username, password }).then((r) => r.data);
+export const login = async (username, password) => {
+    try {
+        const response = await api.post("/api/auth/login", {
+            username,
+            password
+        });
+
+        return response.data;
+    } catch (err) {
+        if (err.status === 401) {
+            throw new Error("Invalid username or password. Please try again.");
+        }
+
+        throw err;
+    }
+};
 
 // ---------- Products (this API wraps its answer in { data }) ----------
 export const getProducts = () => api.get("/api/products").then((r) => r.data.data);
