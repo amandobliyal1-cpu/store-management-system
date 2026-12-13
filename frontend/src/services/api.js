@@ -36,7 +36,7 @@ api.interceptors.response.use(
     (err) => {
         if (!err.response) {
             return Promise.reject(
-                new Error("Cannot reach the server. Is the Spring Boot backend running on port 8080?")
+                new Error("Unable to connect to the server. Please check your internet connection or try again later")
             );
         }
 
