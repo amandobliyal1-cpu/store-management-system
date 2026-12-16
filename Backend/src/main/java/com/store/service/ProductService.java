@@ -14,12 +14,12 @@ import com.store.repository.ProductRepository;
 import com.store.repository.InventoryRepository;
 import com.store.repository.SaleItemRepository;
 
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
 import java.util.Locale;
-import java.util.UUID;
 
 @Service
 @Transactional
@@ -29,18 +29,21 @@ public class ProductService {
     private final CategoryRepository categoryRepository;
     private final InventoryRepository inventoryRepository;
     private final SaleItemRepository saleItemRepository;
+    private final JdbcTemplate jdbcTemplate;
 
     // Constructor Injection
     public ProductService(
             ProductRepository productRepository,
             CategoryRepository categoryRepository,
             InventoryRepository inventoryRepository,
-            SaleItemRepository saleItemRepository) {
+            SaleItemRepository saleItemRepository,
+            JdbcTemplate jdbcTemplate) {
 
         this.productRepository = productRepository;
         this.categoryRepository = categoryRepository;
         this.inventoryRepository = inventoryRepository;
         this.saleItemRepository = saleItemRepository;
+        this.jdbcTemplate = jdbcTemplate;
     }
 
     // Convert Product Entity into ProductResponseDTO
@@ -61,11 +64,62 @@ public class ProductService {
         );
     }
 
-    private String generateSku(Category category, Long productId) {
-        String prefix = category.getName().replaceAll("[^A-Za-z0-9]", "").toUpperCase(Locale.ROOT);
-        prefix = prefix.length() > 4 ? prefix.substring(0, 4) : prefix;
-        if (prefix.isBlank()) prefix = "ITEM";
-        return prefix + "-" + String.format(Locale.ROOT, "%05d", productId);
+    // Generate category-based SKU independently of Product ID
+    private String generateSku(Category category) {
+
+        // Lock category row
+        Category lockedCategory = categoryRepository
+                .findByIdForSkuUpdate(category.getId())
+                .orElseThrow(() ->
+                        new ResourceNotFoundException("Category not found!")
+                );
+
+        // Generate category prefix
+        String prefix = lockedCategory.getName()
+                .replaceAll("[^A-Za-z0-9]", "")
+                .toUpperCase(Locale.ROOT);
+
+        prefix = prefix.length() > 4
+                ? prefix.substring(0, 4)
+                : prefix;
+
+        if (prefix.isBlank()) {
+            prefix = "ITEM";
+        }
+
+        // Create sequence if it doesn't exist
+        jdbcTemplate.update("""
+                INSERT INTO category_sku_sequences
+                (category_id, next_number)
+                VALUES (?, 1)
+                ON DUPLICATE KEY UPDATE
+                category_id = VALUES(category_id)
+                """, lockedCategory.getId());
+
+        // Get next available number with row lock
+        Long nextNumber = jdbcTemplate.queryForObject(
+                """
+                SELECT next_number
+                FROM category_sku_sequences
+                WHERE category_id = ?
+                FOR UPDATE
+                """,
+                Long.class,
+                lockedCategory.getId()
+        );
+
+        // Increment sequence
+        jdbcTemplate.update(
+                """
+                UPDATE category_sku_sequences
+                SET next_number = next_number + 1
+                WHERE category_id = ?
+                """,
+                lockedCategory.getId()
+        );
+
+        return prefix + "-" +
+                String.format(Locale.ROOT, "%05d", nextNumber);
     }
 
     // Add Product
@@ -79,7 +133,7 @@ public class ProductService {
         Product product = new Product();
 
         product.setName(dto.getName());
-        product.setSku("TMP-" + UUID.randomUUID());
+        product.setSku(generateSku(category));
         product.setDescription(dto.getDescription());
         product.setSellingPrice(dto.getSellingPrice());
         product.setCostPrice(dto.getCostPrice());
@@ -87,8 +141,6 @@ public class ProductService {
         product.setCategory(category);
 
         Product savedProduct = productRepository.save(product);
-        savedProduct.setSku(generateSku(category, savedProduct.getId()));
-        savedProduct = productRepository.save(savedProduct);
 
         return convertToDTO(savedProduct);
     }
@@ -133,9 +185,13 @@ public class ProductService {
                         new ResourceNotFoundException("Category not found!")
                 );
 
-        if (existingProduct.getCategory() == null || !existingProduct.getCategory().getId().equals(category.getId())) {
-            existingProduct.setSku(generateSku(category, existingProduct.getId()));
+        // Generate a new category-based SKU only if category changes
+        if (existingProduct.getCategory() == null ||
+                !existingProduct.getCategory().getId().equals(category.getId())) {
+
+            existingProduct.setSku(generateSku(category));
         }
+
         existingProduct.setName(dto.getName());
         existingProduct.setDescription(dto.getDescription());
         existingProduct.setSellingPrice(dto.getSellingPrice());
@@ -159,8 +215,11 @@ public class ProductService {
                 );
 
         if (saleItemRepository.existsByProductId(id)) {
-            throw new IllegalArgumentException("This product is part of sales history and cannot be permanently deleted.");
+            throw new IllegalArgumentException(
+                    "This product is part of sales history and cannot be permanently deleted."
+            );
         }
+
         inventoryRepository.deleteByProductId(id);
         productRepository.delete(product);
     }
